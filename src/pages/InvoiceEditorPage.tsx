@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { InvoiceDocument } from "../components/InvoiceDocument";
+import { SheetPreview } from "../components/SheetPreview";
 import { endOfMonth, monthLabel, startOfMonth } from "../lib/dates";
 import { computeTotals, nextInvoiceNumber } from "../lib/invoiceMath";
 import { formatINR, uid } from "../lib/money";
@@ -300,7 +301,9 @@ export function InvoiceEditorPage() {
         </form>
 
         <div className="preview-pane">
-          <InvoiceDocument company={store.company} party={party} invoice={invoice} />
+          <SheetPreview>
+            <InvoiceDocument company={store.company} party={party} invoice={invoice} />
+          </SheetPreview>
         </div>
       </div>
     </div>

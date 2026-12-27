@@ -1,5 +1,6 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { InvoiceDocument } from "../components/InvoiceDocument";
+import { SheetPreview } from "../components/SheetPreview";
 import { useStore } from "../store";
 
 export function InvoiceViewPage() {
@@ -54,7 +55,9 @@ export function InvoiceViewPage() {
         </div>
       </div>
       <div className="preview-pane single">
-        <InvoiceDocument company={store.company} party={party} invoice={invoice} />
+        <SheetPreview>
+          <InvoiceDocument company={store.company} party={party} invoice={invoice} />
+        </SheetPreview>
       </div>
     </div>
   );

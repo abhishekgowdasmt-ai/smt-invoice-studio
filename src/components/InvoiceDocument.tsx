@@ -1,7 +1,8 @@
-import { displayPeriod, formatDateIN, monthLabel } from "../lib/dates";
+import { formatDateIN, monthLabel, monthShort } from "../lib/dates";
 import { computeTotals } from "../lib/invoiceMath";
 import { amountInWords, formatINR } from "../lib/money";
 import type { BillingParty, ClientLocation, Company, Invoice } from "../types";
+import { Letterhead } from "./Letterhead";
 
 interface Props {
   company: Company;
@@ -13,608 +14,269 @@ function locationOf(party: BillingParty, invoice: Invoice): ClientLocation {
   return party.locations.find((l) => l.id === invoice.locationId) ?? party.locations[0];
 }
 
-function Header({ company }: { company: Company }) {
-  return (
-    <header className="inv-header">
-      <div className="inv-swoosh" />
-      <div className="inv-brand">
-        <img src="/brand/logo.png" alt="SMT" />
-        <div>
-          <div className="inv-brand-name">
-            <span>SHREE</span> <em>MARUTHI</em> <span>TRAVELS</span>
-          </div>
-          <div className="inv-brand-rule" />
-          <div className="inv-gstin">GSTIN: {company.gstin}</div>
-        </div>
-      </div>
-    </header>
-  );
+function docDate(iso: string) {
+  if (!iso) return "—";
+  const [y, m, d] = iso.split("-").map(Number);
+  const mon = new Date(y, (m || 1) - 1, d || 1).toLocaleDateString("en-GB", { month: "short" });
+  return `${String(d).padStart(2, "0")}-${mon}-${String(y).slice(-2)}`;
 }
 
-function Footer({ company }: { company: Company }) {
-  return (
-    <footer className="inv-footer">
-      <div className="inv-contacts">
-        <span>{company.phone1}</span>
-        <span>{company.phone2}</span>
-        <span>{company.email}</span>
-        <span>{company.website}</span>
-      </div>
-      <div className="inv-footer-bar">{company.address}</div>
-    </footer>
-  );
-}
-
-function Stamp({ company }: { company: Company }) {
-  return (
-    <div className="inv-sign">
-      <div>For {company.name}</div>
-      <div className="stamp" aria-hidden>
-        <div className="stamp-ring">
-          <span>SHREE MARUTHI TRAVELS</span>
-          <strong>Bangalore</strong>
-          <small>560 061</small>
-        </div>
-        <i className="stamp-sign" />
-      </div>
-      <div>Authorised Signatory</div>
-    </div>
-  );
-}
-
-function Bank({ company }: { company: Company }) {
-  return (
-    <div className="inv-bank">
-      <strong>Account Details</strong>
-      <div>Account Holder Name: {company.accountName}</div>
-      <div>Bank : {company.bankName}</div>
-      <div>Account No : {company.accountNo}</div>
-      <div>IFSC CODE : {company.ifsc}</div>
-      <div>Branch: {company.branch}</div>
-    </div>
-  );
+function rupee(n: number) {
+  return `₹ ${formatINR(n)}`;
 }
 
 export function InvoiceDocument({ company, party, invoice }: Props) {
   const loc = locationOf(party, invoice);
   const totals = computeTotals(invoice, party);
-  const month = invoice.invoiceMonth ? monthLabel(invoice.invoiceMonth) : "";
+  const reverse = invoice.taxMode === "reverse";
+  const period =
+    invoice.servicePeriodFrom && invoice.servicePeriodTo
+      ? `${formatDateIN(invoice.servicePeriodFrom)} to ${formatDateIN(invoice.servicePeriodTo)}`
+      : invoice.invoiceMonth
+        ? monthLabel(invoice.invoiceMonth)
+        : "";
+
+  const extraRows = party.extraCharges
+    ? ([
+        ["Driver's Allow Day", invoice.extras.driverAllowDay],
+        ["Driver's Allow Night", invoice.extras.driverAllowNight],
+        ["Toll/Parking", invoice.extras.tollParking],
+        ["Interstate permit charges", invoice.extras.interstatePermit],
+      ] as [string, number][])
+    : [];
 
   return (
-    <article className={`invoice-sheet template-${party.template}`}>
-      <Header company={company} />
-      <h1>TAX INVOICE</h1>
+    <Letterhead company={company}>
+      <div className="lh-box">
+        <div className="lh-title">TAX INVOICE</div>
 
-      {party.template === "srt" && (
-        <SrtBody company={company} party={party} invoice={invoice} loc={loc} totals={totals} />
-      )}
-      {party.template === "ttm" && (
-        <TtmBody company={company} party={party} invoice={invoice} loc={loc} totals={totals} />
-      )}
-      {party.template === "gi" && (
-        <GiBody company={company} party={party} invoice={invoice} loc={loc} totals={totals} />
-      )}
-      {party.template === "billto" && (
-        <BillToBody company={company} party={party} invoice={invoice} loc={loc} totals={totals} />
-      )}
-      {party.template === "bcr" && (
-        <BcrBody company={company} party={party} invoice={invoice} loc={loc} totals={totals} month={month} />
-      )}
+        <div className="lh-split">
+          <div className="lh-cell">
+            <strong>{company.name}</strong>
+            <p>Address: {company.address}</p>
+            <p>PAN no: - {company.pan}</p>
+            <p>GST No. - {company.gstin}</p>
+            <p>State of Service: {company.state}</p>
+            <p>SAC Code- {company.sac}</p>
+            <p>State Code- {company.stateCode}</p>
+          </div>
+          <div className="lh-cell lh-meta">
+            <p>
+              <span>Invoice No.</span>
+              <b>: {invoice.number}</b>
+            </p>
+            <p>
+              <span>Date</span>
+              <b>: {docDate(invoice.date)}</b>
+            </p>
+            <p>
+              <span>Reverse Charge Applicable (Y/N)</span>
+              <b>: {reverse ? "Y" : "N"}</b>
+            </p>
+            {party.template === "bcr" && (
+              <>
+                <p>
+                  <span>Inv. Month</span>
+                  <b>: {invoice.invoiceMonth ? monthShort(invoice.invoiceMonth).replace(" ", "'") : "—"}</b>
+                </p>
+                <p>
+                  <span>Grace Period</span>
+                  <b>: {party.gracePeriod || "0 Days"}</b>
+                </p>
+                <p>
+                  <span>Method of Payment</span>
+                  <b>: {party.methodOfPayment || "Online RTGS/NEFT"}</b>
+                </p>
+              </>
+            )}
+          </div>
+        </div>
 
-      <div className="inv-bottom">
-        {party.template !== "bcr" && party.template !== "srt" && <Bank company={company} />}
-        <Stamp company={company} />
-      </div>
-      <Footer company={company} />
-    </article>
-  );
-}
+        <div className="lh-split">
+          <div className="lh-cell">
+            <strong>To</strong>
+            <p>
+              <b>{party.name}</b>
+            </p>
+            {loc.addressLines.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+            <p>GSTIN/UIN: {loc.gstin}</p>
+            {loc.pan && <p>PAN: {loc.pan}</p>}
+            <p>
+              State Name : {loc.state}, Code : {loc.stateCode}
+            </p>
+          </div>
+          <div className="lh-cell lh-meta">
+            {period && (
+              <p>
+                <span>Service period</span>
+                <b>{period}</b>
+              </p>
+            )}
+            {invoice.endClientName && (
+              <p>
+                <span>Client Name</span>
+                <b>{invoice.endClientName}</b>
+              </p>
+            )}
+            <p>
+              <span>HSN/SAC</span>
+              <b>{company.sac}</b>
+            </p>
+            <p>
+              <span>Place of Supply</span>
+              <b>
+                {loc.state} ({loc.stateCode})
+              </b>
+            </p>
+          </div>
+        </div>
 
-function TaxRows({
-  totals,
-  reverse,
-}: {
-  totals: ReturnType<typeof computeTotals>;
-  reverse: boolean;
-}) {
-  if (reverse) {
-    return (
-      <>
-        <tr>
-          <td colSpan={2}>CGST 2.5%</td>
-          <td>₹ {formatINR(0)}</td>
-        </tr>
-        <tr>
-          <td colSpan={2}>SGST/UTGST 2.5%</td>
-          <td>₹ {formatINR(0)}</td>
-        </tr>
-      </>
-    );
-  }
-  if (totals.interstate) {
-    return (
-      <tr>
-        <td colSpan={2}>IGST 5%</td>
-        <td>₹ {formatINR(totals.igst)}</td>
-      </tr>
-    );
-  }
-  return (
-    <>
-      <tr>
-        <td colSpan={2}>CGST 2.5%</td>
-        <td>₹ {formatINR(totals.cgst)}</td>
-      </tr>
-      <tr>
-        <td colSpan={2}>SGST/UTGST 2.5%</td>
-        <td>₹ {formatINR(totals.sgst)}</td>
-      </tr>
-    </>
-  );
-}
+        {invoice.subject && party.template === "srt" && (
+          <div className="lh-subject">
+            <b>Sub:-</b> {invoice.subject}
+            <div>(Enclosed here Travel Bill Details Statement)</div>
+          </div>
+        )}
 
-function ExtraRows({ invoice }: { invoice: Invoice }) {
-  const rows = [
-    ["Driver's Allow Day", invoice.extras.driverAllowDay],
-    ["Driver's Allow Night", invoice.extras.driverAllowNight],
-    ["Toll/Parking", invoice.extras.tollParking],
-    ["Interstate permit charges", invoice.extras.interstatePermit],
-  ] as const;
-  const visible = rows.filter(([, value]) => value);
-  if (!visible.length) return null;
-  return (
-    <>
-      {visible.map(([label, value]) => (
-        <tr key={label}>
-          <td colSpan={2}>{label}</td>
-          <td>₹ {formatINR(value || 0)}</td>
-        </tr>
-      ))}
-    </>
-  );
-}
-
-function TtmBody({
-  company,
-  party,
-  invoice,
-  loc,
-  totals,
-}: Props & { loc: ClientLocation; totals: ReturnType<typeof computeTotals> }) {
-  return (
-    <>
-      <table className="inv-meta">
-        <tbody>
-          <tr>
-            <td>
-              <strong>{company.name}</strong>
-              <div>Address: {company.address}</div>
-              <div>PAN no :- {company.pan}</div>
-              <div>GST No.: {company.gstin}</div>
-              <div>State of Service: {company.state}</div>
-              <div>SAC Code:-{company.sac}</div>
-              <div>State Code:- {company.stateCode}</div>
-            </td>
-            <td>
-              <div>
-                Invoice No. <b>{invoice.number}</b>
-              </div>
-              <div>
-                Date <b>{formatDateIN(invoice.date, "long")}</b>
-              </div>
-            </td>
-          </tr>
-          <tr>
-            <td>
-              <strong>To</strong>
-              <div>
-                <b>{party.name}</b>
-              </div>
-              {loc.addressLines.map((line) => (
-                <div key={line}>{line}</div>
-              ))}
-              <div>GSTIN/UIN: {loc.gstin}</div>
-              <div>
-                State Name : {loc.state}, Code : {loc.stateCode}
-              </div>
-            </td>
-            <td>
-              <div>
-                Service period <b>{displayPeriod(invoice.servicePeriodFrom, invoice.servicePeriodTo)}</b>
-              </div>
-              <div>
-                Client Name <b>{invoice.endClientName}</b>
-              </div>
-              <div>
-                HSN/SAC <b>{company.sac}</b>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <table className="inv-lines">
-        <thead>
-          <tr>
-            <th>Sl. No.</th>
-            <th>Description of services</th>
-            <th>Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          {invoice.items.map((item, idx) => (
-            <tr key={item.id}>
-              <td>{idx + 1}</td>
-              <td className="pre">{item.description}</td>
-              <td>₹ {formatINR(item.amount)}</td>
+        <table className="lh-table">
+          <thead>
+            <tr>
+              <th className="sl">Sl. No.</th>
+              <th>Description of services</th>
+              <th className="amt">Amount</th>
             </tr>
-          ))}
-          <tr>
-            <td colSpan={2}>Total</td>
-            <td>₹ {formatINR(totals.taxable)}</td>
-          </tr>
-          <TaxRows totals={totals} reverse={invoice.taxMode === "reverse"} />
-          <ExtraRows invoice={invoice} />
-          <tr className="grand">
-            <td colSpan={2}>Grand Total</td>
-            <td>₹ {formatINR(totals.grandTotal)}</td>
-          </tr>
-        </tbody>
-      </table>
-      <div className="inv-words">
-        <b>Amount Chargeable (in words)</b>
-        <div>{amountInWords(totals.grandTotal)}</div>
+          </thead>
+          <tbody>
+            {invoice.items.map((item, idx) => (
+              <tr key={item.id} className="lh-item">
+                <td className="sl">{idx + 1}</td>
+                <td className="pre">{item.description}</td>
+                <td className="amt">{rupee(item.amount)}</td>
+              </tr>
+            ))}
+            {!reverse && (
+              <>
+                <tr className="lh-total">
+                  <td />
+                  <td>Total</td>
+                  <td className="amt">{rupee(totals.taxable)}</td>
+                </tr>
+                {totals.interstate ? (
+                  <tr className="lh-total">
+                    <td />
+                    <td>IGST 5%</td>
+                    <td className="amt">{rupee(totals.igst)}</td>
+                  </tr>
+                ) : (
+                  <>
+                    <tr className="lh-total">
+                      <td />
+                      <td>CGST 2.5%</td>
+                      <td className="amt">{rupee(totals.cgst)}</td>
+                    </tr>
+                    <tr className="lh-total">
+                      <td />
+                      <td>SGST 2.5%</td>
+                      <td className="amt">{rupee(totals.sgst)}</td>
+                    </tr>
+                  </>
+                )}
+                <tr className="lh-total">
+                  <td />
+                  <td>Sub Total</td>
+                  <td className="amt">{rupee(totals.subTotal)}</td>
+                </tr>
+              </>
+            )}
+            {reverse && party.template === "srt" && (
+              <>
+                <tr className="lh-total">
+                  <td />
+                  <td>Amount</td>
+                  <td className="amt">{rupee(totals.taxable)}</td>
+                </tr>
+                <tr className="lh-total">
+                  <td />
+                  <td>CGST 0%</td>
+                  <td className="amt">-</td>
+                </tr>
+                <tr className="lh-total">
+                  <td />
+                  <td>SGST 0%</td>
+                  <td className="amt">-</td>
+                </tr>
+              </>
+            )}
+            {extraRows.map(([label, value]) => (
+              <tr key={label} className="lh-total">
+                <td />
+                <td>{label}</td>
+                <td className="amt">{rupee(value || 0)}</td>
+              </tr>
+            ))}
+            <tr className="lh-grand">
+              <td />
+              <td>Grand Total</td>
+              <td className="amt">{rupee(totals.grandTotal)}</td>
+            </tr>
+            <tr className="lh-words">
+              <td colSpan={3}>
+                <div>Amount Chargeable (in words)</div>
+                <b>{amountInWords(totals.grandTotal)}</b>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-      <div className="inv-decl">
+
+      <div className="lh-declare">
         <b>Declaration</b>
-        <div>We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.</div>
+        {reverse ? (
+          <p>
+            {company.name} have opted to pay GST @ 5%. GST under reverse charge mechanism is payable by{" "}
+            {(party.reverseChargePayee || party.name).replace(/\.$/, "")}.
+          </p>
+        ) : (
+          <p>
+            We declare that this invoice shows the actual price of the goods described and that all particulars are true
+            and correct.
+          </p>
+        )}
+        {party.template === "srt" && (
+          <p>
+            Note: GST paid by service Receiver vide G.O. No.13/2017. SAC Code: {company.sac}
+          </p>
+        )}
+        {party.template === "bcr" && (
+          <p>
+            Payment by Cheque / DD / RTGS in favour of {company.name}. For clarifications contact {company.signatory},{" "}
+            {company.phone2}.
+          </p>
+        )}
       </div>
-    </>
-  );
-}
 
-function GiBody({
-  company,
-  party,
-  invoice,
-  loc,
-  totals,
-}: Props & { loc: ClientLocation; totals: ReturnType<typeof computeTotals> }) {
-  return (
-    <>
-      <table className="inv-meta">
-        <tbody>
-          <tr>
-            <td>
-              <strong>{company.name}</strong>
-              <div>Address: {company.address}</div>
-              <div>PAN no :- {company.pan}</div>
-              <div>GST No.: {company.gstin}</div>
-              <div>State of Service: {company.state}</div>
-              <div>SAC Code:-{company.sac}</div>
-              <div>State Code:- {company.stateCode}</div>
-            </td>
-            <td>
-              <div>
-                Invoice No : <b>{invoice.number}</b>
-              </div>
-              <div>
-                Date: <b>{formatDateIN(invoice.date)}</b>
-              </div>
-              <div>
-                Reverse Charge Applicable (Y/N): <b>{invoice.taxMode === "reverse" ? "Y" : "N"}</b>
-              </div>
-            </td>
-          </tr>
-          <tr>
-            <td colSpan={2}>
-              <strong>To</strong>
-              <div>
-                <b>{party.name}</b>
-              </div>
-              {loc.addressLines.map((line) => (
-                <div key={line}>{line}</div>
-              ))}
-              <div>GSTIN/UIN: {loc.gstin}</div>
-              <div>
-                State Name : {loc.state}, Code : {loc.stateCode}
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <table className="inv-lines">
-        <thead>
-          <tr>
-            <th>Sl. No.</th>
-            <th>Description of services</th>
-            <th>Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          {invoice.items.map((item, idx) => (
-            <tr key={item.id}>
-              <td>{idx + 1}</td>
-              <td className="pre tall">{item.description}</td>
-              <td>₹ {formatINR(item.amount)}</td>
-            </tr>
-          ))}
-          <tr className="grand">
-            <td colSpan={2}>Grand Total</td>
-            <td>₹ {formatINR(totals.grandTotal)}</td>
-          </tr>
-        </tbody>
-      </table>
-      <div className="inv-words">Inwards: {amountInWords(totals.grandTotal)}</div>
-      <p className="inv-decl">
-        Declaration:- {company.name} have opted to pay GST @ 5% GST under reverse charge mechanism is payable by{" "}
-        {party.reverseChargePayee || party.name}.
-      </p>
-    </>
-  );
-}
-
-function BillToBody({
-  company,
-  party,
-  invoice,
-  loc,
-  totals,
-}: Props & { loc: ClientLocation; totals: ReturnType<typeof computeTotals> }) {
-  return (
-    <>
-      <table className="inv-meta">
-        <tbody>
-          <tr>
-            <td>
-              <strong>Supplier Name</strong>
-              <div>
-                <b>{company.name}</b>
-              </div>
-              <div>Address: {company.address}</div>
-              <div>PAN no :- {company.pan}</div>
-              <div>GST No.: {company.gstin}</div>
-              <div>State of Service: {company.state}</div>
-              <div>State Code:- {company.stateCode}</div>
-            </td>
-            <td>
-              <div>
-                Invoice No : <b>{invoice.number}</b>
-              </div>
-              <div>
-                Date: <b>{formatDateIN(invoice.date, "dot")}</b>
-              </div>
-            </td>
-          </tr>
-          <tr>
-            <td colSpan={2}>
-              <strong>Bill To</strong>
-              <div>Name: {party.name}</div>
-              <div>Address: {loc.addressLines.join(" ")}</div>
-              <div>State Code:- {loc.stateCode}</div>
-              <div>GST No.: {loc.gstin}</div>
-              <div className="sac">SAC Code:-{company.sac}</div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <table className="inv-lines">
-        <thead>
-          <tr>
-            <th>Sl. No.</th>
-            <th>Description of services</th>
-            <th>Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          {invoice.items.map((item, idx) => (
-            <tr key={item.id}>
-              <td>{idx + 1}</td>
-              <td className="pre">{item.description}</td>
-              <td>₹ {formatINR(item.amount)}</td>
-            </tr>
-          ))}
-          <tr>
-            <td colSpan={2}>Total</td>
-            <td>₹ {formatINR(totals.taxable)}</td>
-          </tr>
-          <TaxRows totals={totals} reverse={invoice.taxMode === "reverse"} />
-          <tr className="grand">
-            <td colSpan={2}>Grand Total</td>
-            <td>₹ {formatINR(totals.grandTotal)}</td>
-          </tr>
-        </tbody>
-      </table>
-      <div className="inv-words">
-        <b>Amount Chargeable (in words)</b>
-        <div>{amountInWords(totals.grandTotal)}</div>
-      </div>
-      <p className="inv-decl">
-        Declaration:- {company.name} have opted to pay GST @ 5% GST under reverse charge mechanism is payable by{" "}
-        {party.reverseChargePayee || party.name}
-      </p>
-    </>
-  );
-}
-
-function SrtBody({
-  company,
-  party,
-  invoice,
-  loc,
-  totals,
-}: Props & { loc: ClientLocation; totals: ReturnType<typeof computeTotals> }) {
-  return (
-    <>
-      <div className="srt-top">
+      <div className="lh-close">
         <div>
-          Invoice Date: <b>{formatDateIN(invoice.date, "long")}</b>
+          <b>Account Details</b>
+          <p>Bank : {company.bankName}</p>
+          <p>Account Holder Name: {company.accountName}</p>
+          <p>Account No : {company.accountNo}</p>
+          <p>IFSC CODE : {company.ifsc}</p>
+          <p>Branch: {company.branch}</p>
         </div>
-        <div>
-          Invoice No.: <b>{invoice.number}</b>
+        <div className="lh-sign">
+          <p>For {company.name}</p>
+          <div className="lh-sign-space" />
+          <strong>Authorised Signatory</strong>
+          <span>
+            {company.signatory}
+            <br />
+            {company.designation}
+          </span>
         </div>
       </div>
-      <div className="srt-parties">
-        <div>
-          <div>From,</div>
-          <strong>{company.name}</strong>
-          <div>Address: {company.address}</div>
-          <div className="mt">Reverse Charges applicable: {invoice.taxMode === "reverse" ? "Yes" : "No"}</div>
-          <div>GSTIN: {company.gstin}</div>
-          <div>PAN: {company.pan}</div>
-        </div>
-        <div>
-          <div>To,</div>
-          <strong>{party.name}</strong>
-          {loc.addressLines.map((line) => (
-            <div key={line}>{line}</div>
-          ))}
-          <div className="mt">GSTIN: {loc.gstin}</div>
-          <div>PAN: {loc.pan || loc.gstin.slice(2, 12)}</div>
-        </div>
-      </div>
-      <p className="srt-sub">
-        Sub:- {invoice.subject || `Employee Transportation Service Cabs Bill For The Month Of ${monthLabel(invoice.invoiceMonth || "")}`}
-        <br />
-        (Enclosed here Travel Bill Details Statement)
-      </p>
-      <table className="inv-lines srt">
-        <thead>
-          <tr>
-            <th>Sl. No.</th>
-            <th>Service Location</th>
-            <th>Hire Amount</th>
-            <th>Sub Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {invoice.items.map((item, idx) => (
-            <tr key={item.id}>
-              <td>{idx + 1}</td>
-              <td>{item.description}</td>
-              <td>₹ {formatINR(item.amount, 0)}</td>
-              <td>₹ {formatINR(item.amount, 0)}</td>
-            </tr>
-          ))}
-          <tr>
-            <td colSpan={3}>Amount</td>
-            <td>₹ {formatINR(totals.taxable, 0)}</td>
-          </tr>
-          <tr>
-            <td colSpan={3}>CGST {invoice.taxMode === "reverse" ? "0%" : "2.5%"}</td>
-            <td>{invoice.taxMode === "reverse" ? "" : `₹ ${formatINR(totals.cgst)}`}</td>
-          </tr>
-          <tr>
-            <td colSpan={3}>SGST {invoice.taxMode === "reverse" ? "0%" : "2.5%"}</td>
-            <td>{invoice.taxMode === "reverse" ? "" : `₹ ${formatINR(totals.sgst)}`}</td>
-          </tr>
-          <tr className="grand">
-            <td colSpan={3}>Grand Total</td>
-            <td>₹ {formatINR(totals.grandTotal, 0)}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p>(Rupees: {amountInWords(totals.grandTotal)})</p>
-      <p>
-        Note: GST paid by service Receiver vide G.O. No.13/2017
-        <br />
-        SAC Code: {company.sac}
-      </p>
-      <div className="inv-bank">
-        <strong>Bank Details</strong>
-        <div>Bank Name: {company.bankName}</div>
-        <div>Account No: {company.accountNo}</div>
-        <div>IFSC Code: {company.ifsc}</div>
-        <div>Branch Address : {company.branch}</div>
-      </div>
-    </>
-  );
-}
-
-function BcrBody({
-  company,
-  party,
-  invoice,
-  loc,
-  totals,
-  month,
-}: Props & { loc: ClientLocation; totals: ReturnType<typeof computeTotals>; month: string }) {
-  return (
-    <>
-      <table className="inv-meta">
-        <tbody>
-          <tr>
-            <td>
-              <div>From,</div>
-              <strong>{company.name}</strong>
-              <div>Address: {company.address}</div>
-              <div>Karnataka, India</div>
-              <div>GST No.: {company.gstin}</div>
-              <div className="mt">To,</div>
-              <strong>{party.name}</strong>
-              <div>Address: {loc.addressLines.join(" ")}</div>
-              <div>GST No. :{loc.gstin}</div>
-              <div>HSN / SAC Code:-{company.sac}</div>
-              <div className="mt">
-                <b>Customer Name: {invoice.endClientName}</b>
-              </div>
-            </td>
-            <td>
-              <div>Invoice No. : {invoice.number}</div>
-              <div>Invoice Date : {formatDateIN(invoice.date, "dot")}</div>
-              <div>Inv. Month : {month.split(" ")[0] || month}</div>
-              <div>Grace Period : {party.gracePeriod || "0 Days"}</div>
-              <div>Method of Payment : {party.methodOfPayment || "Online RTGS/NEFT"}</div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <table className="inv-lines">
-        <thead>
-          <tr>
-            <th>Sl. No.</th>
-            <th>Description of services</th>
-            <th>Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          {invoice.items.map((item, idx) => (
-            <tr key={item.id}>
-              <td>{idx + 1}</td>
-              <td className="pre">{item.description}</td>
-              <td>₹ {formatINR(item.amount)}</td>
-            </tr>
-          ))}
-          <tr>
-            <td colSpan={2}>Base Value</td>
-            <td>₹ {formatINR(totals.taxable)}</td>
-          </tr>
-          <TaxRows totals={totals} reverse={false} />
-          <tr className="grand">
-            <td colSpan={2}>Grand Total</td>
-            <td>₹ {formatINR(totals.grandTotal)}</td>
-          </tr>
-        </tbody>
-      </table>
-      <div className="inv-words">Inwards: {amountInWords(totals.grandTotal)}</div>
-      <div className="bcr-notes">
-        <div>GST No.: {company.gstin}</div>
-        <div>PAN No.: {company.pan}</div>
-        <div>Service Tax Category: Rent a Cab Operator</div>
-        <div>
-          Note: 1. Please make the payment vide Cheque / DD in favour of "{company.name}"
-          <br />
-          2. Amount should be paid in full.
-          <br />
-          3. Incase you need any clarifications, you may please contact Mr.{company.signatory}, Mob. No.: {company.phone2}
-        </div>
-        <p>
-          [GST on Reverse Charges Note - Notification 22/2019 -w.e.f. 1st Oct 2019 Service provided by way of renting of a
-          motor vehicle provided to a body corporate is under RCM. Under RCM the service receiver subject to conditions is
-          liable to pay GST on input service availed. We have opted CGST @ 2.5%, SGST @ 2.5% & IGST @ 5% on renting of
-          motor vehicles with input tax cresit only of input service in the same line of business].
-        </p>
-      </div>
-      <Bank company={company} />
-    </>
+    </Letterhead>
   );
 }

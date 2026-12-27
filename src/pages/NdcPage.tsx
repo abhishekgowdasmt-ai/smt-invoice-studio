@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { NdcDocument } from "../components/NdcDocument";
+import { SheetPreview } from "../components/SheetPreview";
 import { todayISO } from "../lib/dates";
 import { uid } from "../lib/money";
 import { useStore } from "../store";
@@ -76,11 +77,13 @@ export function NdcPage() {
         </div>
         <div className="preview-pane">
           {active && party && (
-            <NdcDocument
-              company={store.company}
-              party={store.partyById(active.billingPartyId) ?? party}
-              ndc={active}
-            />
+            <SheetPreview>
+              <NdcDocument
+                company={store.company}
+                party={store.partyById(active.billingPartyId) ?? party}
+                ndc={active}
+              />
+            </SheetPreview>
           )}
         </div>
       </div>

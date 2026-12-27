@@ -20,7 +20,7 @@ export function Layout() {
     <div className={`shell ${printMode ? "print-aware" : ""}`}>
       <aside className="sidebar no-print">
         <div className="brand-lockup">
-          <img src="/brand/logo.png" alt="SMT" />
+          <img src={`${import.meta.env.BASE_URL}brand/logo.png`} alt="SMT" />
           <div>
             <strong>SMT Invoice Studio</strong>
             <span>{company.name}</span>
